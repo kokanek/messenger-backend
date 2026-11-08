@@ -32,6 +32,21 @@ describe("request logging", () => {
     expect(raw!.match(/"requestId"/g)).toHaveLength(1);
     expect(JSON.parse(raw!).requestId).toBe("req-123");
   });
+
+  it("does not log /health, /ready or /metrics", async () => {
+    const { logger, lines } = capturingLogger();
+    const app = createApp({ logger, allowedOrigins: [], readiness: {}, metrics: createMetrics("test-service") });
+    app.get("/x", (_req, res) => void res.json({ ok: true }));
+    finishApp(app);
+
+    await request(app).get("/health");
+    await request(app).get("/ready");
+    await request(app).get("/metrics").expect(200);
+    await request(app).get("/x");
+
+    const paths = lines.filter((line) => line.includes('"request completed"')).map((line) => JSON.parse(line).req.path);
+    expect(paths).toEqual(["/x"]);
+  });
 });
 
 describe("metrics", () => {

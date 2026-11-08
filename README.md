@@ -42,16 +42,23 @@ To start over from that state, `docker compose down -v` deletes the database vol
 
 ## Test it
 
+A Husky pre-commit hook (`.husky/pre-commit`, installed by `npm install`) runs `lint`,
+`format:check`, `typecheck` and `test:unit` before every commit, in about 7 seconds.
+`git commit --no-verify` skips it; CI runs the full checks.
+
 ```bash
 docker compose up -d --wait postgres mongo   # the test databases
 npm test                                     # unit and integration tests
+npm run test:unit                            # unit tests only (packages/shared), no databases needed
 docker compose up -d --build --wait          # the whole stack
-npm run test:e2e                             # end-to-end, through the gateway
+npx playwright install chromium              # once: the browser for the e2e test
+npm run test:e2e                             # Playwright e2e: the app in a browser + the gateway
 npm run lint && npm run typecheck
 ```
 
 Each test's name starts with its id from the spec (A1 to A8, MS1 to MS11, C1 to C5,
-R1 and R2, E1 and E2; the metrics tests are M1 to M5).
+R1 and R2, E1 and E2; the metrics tests are M1 to M5). The e2e test needs the frontend checked
+out next to this repository (`../frontend`), or `FRONTEND_DIR` pointing at it.
 
 ## Stages
 

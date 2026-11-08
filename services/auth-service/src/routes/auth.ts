@@ -21,7 +21,7 @@ const loginBody = z.object({
 
 const refreshBody = z.object({ refreshToken: z.string().min(1).max(200) });
 
-export function authRoutes({ pool, config, logger, metrics }: AppDeps): Router {
+export function authRoutes({ pool, config, metrics }: AppDeps): Router {
   const router = Router();
   // Checked against when the username doesn't exist, so a wrong username takes as long
   // as a wrong password and response times don't reveal which usernames exist.
@@ -84,7 +84,7 @@ export function authRoutes({ pool, config, logger, metrics }: AppDeps): Router {
       // A real client id with an old secret: this token was already rotated, so someone
       // may be replaying a stolen copy. Log the device out rather than guess who's who.
       await revokeClient(pool, clientId);
-      logger.warn({ clientId, userId: row.user_id }, "refresh token reuse, client revoked");
+      req.log.warn({ clientId, userId: row.user_id }, "refresh token reuse, client revoked");
       throw invalid();
     }
 

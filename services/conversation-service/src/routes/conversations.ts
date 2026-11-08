@@ -41,7 +41,7 @@ export function conversationRoutes({ db, config, messageService, logger, metrics
     if (items.length < docs.length) {
       // Only happens if registering with message-service failed and so did the cleanup.
       const missing = [...byId.keys()].filter((id) => !items.some((s) => s.conversationId === id));
-      logger.warn({ missing }, "conversations missing from message-service");
+      req.log.warn({ missing }, "conversations missing from message-service");
     }
     // message-service returns them newest activity first; keep that order.
     const list: ConversationSummary[] = items.map((summary) => toSummary(byId.get(summary.conversationId)!, summary));

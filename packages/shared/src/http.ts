@@ -5,6 +5,9 @@ import type { Logger } from "pino";
 import { errorHandler, notFoundHandler } from "./errors.js";
 import { measureRequests, type Metrics } from "./metrics.js";
 
+// Probe and scrape paths: no "request completed" line for these.
+const UNLOGGED = new Set(["/health", "/ready", "/metrics"]);
+
 // Each check answers "ok" or throws. /ready reports every check and returns 503 if any failed.
 export type ReadinessChecks = Record<string, () => Promise<unknown>>;
 
@@ -41,8 +44,9 @@ export function createApp({ logger, allowedOrigins, readiness, metrics }: Create
         res: (res) => ({ status: res.statusCode }),
       },
       customProps: (req) => ({ userId: req.auth?.userId }),
-      // Health checks run every few seconds; logging them would drown everything else.
-      autoLogging: { ignore: (req) => req.url === "/health" || req.url === "/ready" },
+      // Health checks run every few seconds and Alloy scrapes /metrics every minute; logging
+      // them would drown everything else. The same three paths the metrics leave out.
+      autoLogging: { ignore: (req) => UNLOGGED.has(req.url ?? "") },
     }),
   );
 

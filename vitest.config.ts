@@ -1,10 +1,17 @@
 import { defineConfig } from "vitest/config";
 
-// One project per workspace, plus the end-to-end tests. `npm test` runs every project
-// except e2e; `npm run test:e2e` runs only e2e (it needs the full stack on :8080).
-const workspace = (name: string, root: string) => ({
+// One project per workspace. The end-to-end test is Playwright's, not Vitest's:
+// `npm run test:e2e` (playwright.config.ts).
+// `needsDatabases`: the services' tests are integration tests and wait for the test databases
+// first. The shared package's tests are unit tests: no database, so they run without Docker.
+const workspace = (name: string, root: string, needsDatabases = true) => ({
   extends: true as const,
-  test: { name, root, include: ["test/**/*.test.ts"], globalSetup: ["../../test/wait-for-databases.ts"] },
+  test: {
+    name,
+    root,
+    include: ["test/**/*.test.ts"],
+    globalSetup: needsDatabases ? ["../../test/wait-for-databases.ts"] : [],
+  },
 });
 
 export default defineConfig({
@@ -16,11 +23,10 @@ export default defineConfig({
     testTimeout: 20_000,
     hookTimeout: 30_000,
     projects: [
-      workspace("shared", "packages/shared"),
+      workspace("shared", "packages/shared", false),
       workspace("auth-service", "services/auth-service"),
       workspace("message-service", "services/message-service"),
       workspace("conversation-service", "services/conversation-service"),
-      { extends: true, test: { name: "e2e", include: ["test/e2e/**/*.test.ts"] } },
     ],
   },
 });

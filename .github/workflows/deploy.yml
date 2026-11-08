@@ -1,15 +1,71 @@
 name: deploy
 
-# Every push to main ships that commit to the VM. "Run workflow" (workflow_dispatch) ships
-# main by hand, for the first deploy.
+# Every push to main is tested, then shipped to the VM. A pull request into main runs the tests
+# only. "Run workflow" (workflow_dispatch) tests and ships main by hand, for the first deploy.
 on:
   push:
+    branches: [main]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 
 jobs:
+  # The same checks you run locally, on a fresh machine: lint, types, unit and integration
+  # tests against real databases, then the end-to-end test against the whole stack.
+  test:
+    # Not ubuntu-latest: that image runs Linux 7.0, and mongo:8.0 refuses to start on kernels
+    # 6.19 and newer (jira.mongodb.org/browse/SERVER-121912). ubuntu-22.04 runs 6.8.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: cp .env.example .env
+      - run: npm ci
+        env:
+          HUSKY: 0 # no git hooks on a CI server
+      - run: npm run lint
+      - run: npm run typecheck
+      - name: Start the databases
+        run: docker compose up -d --wait postgres mongo redis
+      - run: npm test
+      - name: Start the whole stack
+        run: docker compose up -d --build --wait
+      # The end-to-end test builds and serves the frontend, which lives in its own repository.
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/messenger-frontend
+          path: frontend
+      - name: Install the frontend
+        working-directory: frontend
+        run: npm ci
+        env:
+          HUSKY: 0
+      - name: Install Playwright's browser
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end test
+        run: npm run test:e2e
+        env:
+          FRONTEND_DIR: frontend
+      - name: Playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 30
+      - name: Service logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail=200
+
   # Build the three production images once, tagged with the commit, and push them to ghcr.io.
+  # Only after the tests pass, and never for a pull request.
   images:
+    needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
